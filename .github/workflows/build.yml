@@ -31,16 +31,14 @@ jobs:
       - name: Capacitor ve Android projesini oluştur
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "Antep AI" "com.antep.ai" --web-dir www
           npx cap add android
-          mkdir -p android/app/src/main/assets/public
-          cp index.html android/app/src/main/assets/public/index.html
           npx cap sync android
 
       - name: APK derle
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: APK dosyasını yükle
         uses: actions/upload-artifact@v4
