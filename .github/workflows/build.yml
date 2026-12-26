@@ -34,6 +34,8 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "Antep AI" "com.antep.ai" --web-dir www
           npx cap add android
+          mkdir -p android/app/src/main/assets/public
+          cp index.html android/app/src/main/assets/public/index.html
           npx cap sync android
 
       - name: APK derle
