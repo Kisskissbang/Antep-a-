@@ -1,1 +1,303 @@
 
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Antep AI</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #181c24;
+      --border: #2a303c;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #10b981;
+      --accent-dark: #059669;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Üst Bar */
+    header {
+      padding: 14px 16px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; background: rgba(16, 185, 129, 0.15); color: var(--accent); padding: 3px 8px; border-radius: 12px; }
+
+    /* Ana İçerik */
+    main { flex: 1; overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 12px; }
+    main.active { display: flex; }
+
+    /* Sohbet Mesajları */
+    .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; font-size: 14px; word-wrap: break-word; }
+    .msg.user { background: var(--accent-dark); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+    .msg.ai { background: var(--card); border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .msg img { max-width: 100%; border-radius: 8px; margin-top: 6px; }
+
+    /* Giriş Alanı */
+    .input-bar {
+      padding: 10px 12px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    input[type="text"], input[type="password"], textarea, select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+      width: 100%;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #052e16;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    button:active { opacity: 0.85; }
+
+    /* Kartlar */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .card h2 { font-size: 15px; }
+    .card p { font-size: 13px; color: var(--muted); }
+    label { font-size: 12px; color: var(--muted); }
+    .preview-img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 10px; border: 1px dashed var(--border); display: none; }
+
+    /* Alt Menü */
+    nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--card);
+      border-top: 1px solid var(--border);
+    }
+    nav button {
+      background: transparent;
+      color: var(--muted);
+      border-radius: 0;
+      padding: 12px 4px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🤖 Antep AI <span class="badge">Bulut</span></h1>
+    <button class="secondary" style="padding:6px 10px; font-size:12px;" onclick="clearChat()">Temizle</button>
+  </header>
+
+  <!-- 1. SOHBET SEKMESİ -->
+  <main id="tab-chat" class="active">
+    <div id="chat-box" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </main>
+
+  <!-- 2. GÖRSEL ÜRETME SEKMESİ -->
+  <main id="tab-image">
+    <div class="card">
+      <h2>🎨 Görsel Oluştur (FLUX.2)</h2>
+      <p>Oluşturmak istediğin görseli Türkçe veya İngilizce tarif et.</p>
+      <textarea id="img-prompt" rows="3" placeholder="Örn: Gaziantep kalesi üzerinde gün batımı, sinematik, yüksek detay"></textarea>
+      <button onclick="generateImage()">Görsel Üret</button>
+      <div id="img-status" style="font-size:12px; color:var(--muted);"></div>
+      <img id="generated-img" class="preview-img" />
+    </div>
+  </main>
+
+  <!-- 3. FOTOĞRAF DÜZENLEME SEKMESİ -->
+  <main id="tab-edit">
+    <div class="card">
+      <h2>🧹 Yazı ve Nesne Silme</h2>
+      <p>Fotoğraf yükle ve silmek veya değiştirmek istediğin kısmı yaz.</p>
+      <input type="file" id="edit-file" accept="image/*" onchange="previewEditImage(event)" />
+      <img id="edit-preview" class="preview-img" />
+      <input type="text" id="edit-prompt" placeholder="Örn: Sağ alttaki yazıyı ve arkadaki kişiyi sil" />
+      <button onclick="editImage()">Düzenle</button>
+      <div id="edit-status" style="font-size:12px; color:var(--muted);"></div>
+    </div>
+  </main>
+
+  <!-- 4. AYARLAR SEKMESİ -->
+  <main id="tab-settings">
+    <div class="card">
+      <h2>⚙️ API ve Model Ayarları</h2>
+      <label>OpenRouter API Anahtarı (Ücretsiz Sohbet)</label>
+      <input type="password" id="api-key" placeholder="sk-or-v1-..." />
+      <label>Sohbet Modeli</label>
+      <select id="model-select">
+        <option value="deepseek/deepseek-r1:free">DeepSeek R1 (Akıl Yürütme - Ücretsiz)</option>
+        <option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (Türkçe - Ücretsiz)</option>
+        <option value="qwen/qwen-2.5-72b-instruct:free">Qwen 2.5 72B (Ücretsiz)</option>
+      </select>
+      <button onclick="saveSettings()">Ayarları Kaydet</button>
+      <div id="settings-status" style="font-size:12px; color:var(--accent);"></div>
+    </div>
+  </main>
+
+  <!-- Sohbet Alt Çubuğu -->
+  <div class="input-bar" id="chat-input-bar">
+    <input type="text" id="user-input" placeholder="Bir şey sor..." onkeypress="if(event.key==='Enter') sendMessage()" />
+    <button onclick="sendMessage()">Gönder</button>
+  </div>
+
+  <!-- Alt Navigasyon -->
+  <nav>
+    <button class="active" onclick="switchTab('chat', this)">💬<span>Sohbet</span></button>
+    <button onclick="switchTab('image', this)">🎨<span>Görsel</span></button>
+    <button onclick="switchTab('edit', this)">🧹<span>Düzenle</span></button>
+    <button onclick="switchTab('settings', this)">⚙️<span>Ayarlar</span></button>
+  </nav>
+
+  <script>
+    const chatBox = document.getElementById('chat-box');
+    let messages = JSON.parse(localStorage.getItem('antep_ai_history') || '[]');
+
+    document.getElementById('api-key').value = localStorage.getItem('antep_ai_key') || '';
+    const savedModel = localStorage.getItem('antep_ai_model');
+    if (savedModel) document.getElementById('model-select').value = savedModel;
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('main').forEach(m => m.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+      document.getElementById('chat-input-bar').style.display = name === 'chat' ? 'flex' : 'none';
+    }
+
+    function saveSettings() {
+      localStorage.setItem('antep_ai_key', document.getElementById('api-key').value.trim());
+      localStorage.setItem('antep_ai_model', document.getElementById('model-select').value);
+      document.getElementById('settings-status').innerText = '✅ Ayarlar kaydedildi!';
+      setTimeout(() => document.getElementById('settings-status').innerText = '', 2000);
+    }
+
+    function renderChat() {
+      chatBox.innerHTML = '';
+      if (messages.length === 0) {
+        addBubble('ai', 'Selam usta! Ben Antep AI. Ayarlar sekmesinden ücretsiz OpenRouter API anahtarını girip hemen sohbete başlayabilirsin.');
+        return;
+      }
+      messages.forEach(m => addBubble(m.role === 'user' ? 'user' : 'ai', m.content));
+      const mainChat = document.getElementById('tab-chat');
+      mainChat.scrollTop = mainChat.scrollHeight;
+    }
+
+    function addBubble(role, text) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.innerText = text;
+      chatBox.appendChild(div);
+    }
+
+    function clearChat() {
+      if (confirm('Sohbet hafızası temizlensin mi?')) {
+        messages = [];
+        localStorage.removeItem('antep_ai_history');
+        renderChat();
+      }
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById('user-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const apiKey = localStorage.getItem('antep_ai_key');
+      const model = localStorage.getItem('antep_ai_model') || 'deepseek/deepseek-r1:free';
+
+      messages.push({ role: 'user', content: text });
+      localStorage.setItem('antep_ai_history', JSON.stringify(messages));
+      input.value = '';
+      renderChat();
+
+      if (!apiKey) {
+        addBubble('ai', '⚠️ Lütfen önce Ayarlar sekmesinden OpenRouter API anahtarını gir.');
+        return;
+      }
+
+      const loading = document.createElement('div');
+      loading.className = 'msg ai';
+      loading.innerText = 'Düşünüyor...';
+      chatBox.appendChild(loading);
+
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + apiKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: model,
+            messages: [
+              { role: 'system', content: 'Sen Antep AI adında yardımcı, zeki ve Türkçe konuşan bir yapay zeka asistanısın.' },
+              ...messages.slice(-10)
+            ]
+          })
+        });
+        const data = await res.json();
+        loading.remove();
+        const reply = data.choices?.[0]?.message?.content || 'Bir hata oluştu: ' + (data.error?.message || 'Bilinmeyen hata');
+        messages.push({ role: 'assistant', content: reply });
+        localStorage.setItem('antep_ai_history', JSON.stringify(messages));
+        renderChat();
+      } catch (err) {
+        loading.innerText = 'Bağlantı hatası: ' + err.message;
+      }
+    }
+
+    function generateImage() {
+      const prompt = document.getElementById('img-prompt').value.trim();
+      if (!prompt) return;
+      const status = document.getElementById('img-status');
+      const img = document.getElementById('generated-img');
+      status.innerText = 'Görsel üretiliyor...';
+      img.style.display = 'none';
+      const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + '?width=1024&height=1024&nologo=true';
+      img.onload = () => {
+        status.innerText = '✅ Hazır!';
+        img.style.display = 'block';
+      };
+      img.onerror = () => {
+        status.innerText = '⚠️ Görsel üretilirken hata oluştu.';
+      };
+      img.src = url;
+    }
+
+    function previewEditImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const img = document.getElementById('edit-preview');
+      img.src = URL.createObjectURL(file);
+      img.style.display = 'block';
+    }
+
+    function editImage() {
+      document.getElementById('edit-status').innerText = '⏳ Bir sonraki adımda buraya Hugging Face / Qwen Image Edit bulut bağlantısını ekleyeceğiz.';
+    }
+
+    renderChat();
+  </script>
+</body>
+</html>
