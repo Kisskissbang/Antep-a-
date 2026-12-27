@@ -17,7 +17,6 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
-    /* Üst Bar */
     header {
       padding: 14px 16px;
       background: var(--card);
@@ -29,17 +28,14 @@
     header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
     .badge { font-size: 11px; background: rgba(16, 185, 129, 0.15); color: var(--accent); padding: 3px 8px; border-radius: 12px; }
 
-    /* Ana İçerik */
     main { flex: 1; overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 12px; }
     main.active { display: flex; }
 
-    /* Sohbet Mesajları */
     .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; font-size: 14px; word-wrap: break-word; }
     .msg.user { background: var(--accent-dark); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
     .msg.ai { background: var(--card); border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
     .msg img { max-width: 100%; border-radius: 8px; margin-top: 6px; }
 
-    /* Giriş Alanı */
     .input-bar {
       padding: 10px 12px;
       background: var(--card);
@@ -72,14 +68,12 @@
     button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
     button:active { opacity: 0.85; }
 
-    /* Kartlar */
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .card h2 { font-size: 15px; }
     .card p { font-size: 13px; color: var(--muted); }
     label { font-size: 12px; color: var(--muted); }
     .preview-img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 10px; border: 1px dashed var(--border); display: none; }
 
-    /* Alt Menü */
     nav {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -127,13 +121,14 @@
   <!-- 3. FOTOĞRAF DÜZENLEME SEKMESİ -->
   <main id="tab-edit">
     <div class="card">
-      <h2>🧹 Yazı ve Nesne Silme</h2>
-      <p>Fotoğraf yükle ve silmek veya değiştirmek istediğin kısmı yaz.</p>
+      <h2>🧹 Yazı ve Nesne Silme / Düzenleme</h2>
+      <p>Fotoğraf yükle ve yapmak istediğin değişikliği yaz. (Ayarlar'dan Hugging Face token'ını girmeyi unutma.)</p>
       <input type="file" id="edit-file" accept="image/*" onchange="previewEditImage(event)" />
       <img id="edit-preview" class="preview-img" />
       <input type="text" id="edit-prompt" placeholder="Örn: Sağ alttaki yazıyı ve arkadaki kişiyi sil" />
       <button onclick="editImage()">Düzenle</button>
       <div id="edit-status" style="font-size:12px; color:var(--muted);"></div>
+      <img id="edit-result" class="preview-img" />
     </div>
   </main>
 
@@ -143,6 +138,8 @@
       <h2>⚙️ API ve Model Ayarları</h2>
       <label>OpenRouter API Anahtarı (Ücretsiz Sohbet)</label>
       <input type="password" id="api-key" placeholder="sk-or-v1-..." />
+      <label>Hugging Face Token (Görsel Düzenleme)</label>
+      <input type="password" id="hf-key" placeholder="hf_..." />
       <label>Sohbet Modeli</label>
       <select id="model-select">
         <option value="nvidia/nemotron-3.5-super-vl:free">NVIDIA Nemotron 3.5 Super VL (Ücretsiz)</option>
@@ -174,6 +171,7 @@
     let messages = JSON.parse(localStorage.getItem('antep_ai_history') || '[]');
 
     document.getElementById('api-key').value = localStorage.getItem('antep_ai_key') || '';
+    document.getElementById('hf-key').value = localStorage.getItem('antep_ai_hf_key') || '';
     const savedModel = localStorage.getItem('antep_ai_model');
     if (savedModel === DEFAULT_MODEL) {
       document.getElementById('model-select').value = savedModel;
@@ -192,6 +190,7 @@
 
     function saveSettings() {
       localStorage.setItem('antep_ai_key', document.getElementById('api-key').value.trim());
+      localStorage.setItem('antep_ai_hf_key', document.getElementById('hf-key').value.trim());
       const customModel = document.getElementById('custom-model').value.trim();
       const selectedModel = document.getElementById('model-select').value;
       localStorage.setItem('antep_ai_model', customModel || selectedModel);
@@ -258,7 +257,7 @@
           body: JSON.stringify({
             model: model,
             messages: [
-              { role: 'system', content: 'Sen Antep AI adında yardımcı, zeki ve Türkçe konuşan bir yapay zeka asistanısın.' },
+              { role: 'system', content: 'Adın Antep AI. Yardımcı, zeki ve Türkçe konuşan bir yapay zeka asistanısın.' },
               ...messages.slice(-10)
             ]
           })
@@ -300,8 +299,65 @@
       img.style.display = 'block';
     }
 
-    function editImage() {
-      document.getElementById('edit-status').innerText = '⏳ Bir sonraki adımda buraya Hugging Face / Qwen Image Edit bulut bağlantısını ekleyeceğiz.';
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function editImage() {
+      const hfKey = localStorage.getItem('antep_ai_hf_key');
+      const fileInput = document.getElementById('edit-file');
+      const prompt = document.getElementById('edit-prompt').value.trim();
+      const status = document.getElementById('edit-status');
+      const resultImg = document.getElementById('edit-result');
+
+      if (!hfKey) {
+        status.innerText = '⚠️ Önce Ayarlar sekmesinden Hugging Face token (hf_...) girip kaydet.';
+        return;
+      }
+      if (!fileInput.files[0]) {
+        status.innerText = '⚠️ Lütfen önce bir fotoğraf seç.';
+        return;
+      }
+      if (!prompt) {
+        status.innerText = '⚠️ Lütfen yapmak istediğin düzenlemeyi yaz.';
+        return;
+      }
+
+      status.innerText = '⏳ Fotoğraf Hugging Face bulutuna gönderiliyor...';
+      resultImg.style.display = 'none';
+
+      try {
+        const base64Img = await fileToBase64(fileInput.files[0]);
+        const res = await fetch('https://router.huggingface.co/hf-inference/models/Qwen/Qwen-Image-Edit', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + hfKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            inputs: base64Img,
+            parameters: { prompt: prompt }
+          })
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          status.innerText = '⚠️ Hata (' + res.status + '): ' + errText.slice(0, 180);
+          return;
+        }
+
+        const blob = await res.blob();
+        resultImg.src = URL.createObjectURL(blob);
+        resultImg.style.display = 'block';
+        status.innerText = '✅ Düzenleme tamamlandı!';
+      } catch (err) {
+        status.innerText = '⚠️ Bağlantı hatası: ' + err.message;
+      }
     }
 
     renderChat();
